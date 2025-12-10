@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>1v1 Soccer Duel</title>
+    <!-- We are using custom CSS for a game, focusing on aesthetics and game feel -->
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #2c3e50; /* Dark background */
+            font-family: 'Arial', sans-serif;
+            color: #ecf0f1;
+            padding: 20px;
+        }
+
+        h1 {
+            color: #f1c40f; /* Yellow title */
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+
+        #controls-row {
+            margin-bottom: 10px;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .mode-button {
+            padding: 8px 15px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background-color 0.2s, transform 0.1s, box-shadow 0.2s;
+            box-shadow: 0 4px #1b2836;
+        }
+
+        .mode-button:active, .action-button:active {
+            transform: translateY(2px);
+            box-shadow: 0 2px #1b2836;
+        }
+        
+        /* Specific style for the reset button */
+        #resetBallButton {
+            background-color: #e74c3c; /* Red */
+            color: #fff;
+            box-shadow: 0 4px #c0392b;
+        }
+        #resetBallButton:hover {
+            background-color: #c0392b;
+        }
+
+        .mode-button.active {
+            background-color: #2ecc71; /* Green selected */
+            color: #fff;
+            box-shadow: 0 2px #27ae60;
+        }
+
+        .mode-button.inactive {
+            background-color: #7f8c8d; /* Grey inactive */
+            color: #34495e;
+        }
+
+
+        #game-container {
+            border: 5px solid #bdc3c7;
+            border-radius: 12px;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.4), inset 0 0 15px rgba(255, 255, 255, 0.1);
+            background-color: #34495e; /* Header/Footer background */
+            padding: 10px;
+            max-width: 90vw;
+        }
+
+        canvas {
+            background-color: #27ae60; /* Field Green */
+            display: block;
+            border-radius: 8px;
+            border: 2px solid #ecf0f1;
+            box-shadow: inset 0 0 15px rgba(0, 0, 0, 0.5);
+        }
+
+        #controls-info {
+            margin-top: 15px;
+            padding: 10px;
+            background-color: #34495e;
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+            text-align: center;
+        }
+
+        .player-control-group {
+            display: inline-block;
+            margin: 0 15px;
+            padding: 5px 10px;
+            border: 1px dashed #7f8c8d;
+            border-radius: 5px;
+        }
+
+        .player-control-group strong {
+            color: #f39c12;
+            font-size: 1.1em;
+            display: block;
+            margin-bottom: 5px;
+        }
+
+        .score-board {
+            font-size: 2em;
+            font-weight: bold;
+            margin: 10px 0;
+            padding: 5px 15px;
+            border: 2px solid #ecf0f1;
+            border-radius: 5px;
+            background-color: #1abc9c;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+        }
+
+        @media (max-width: 600px) {
+            #game-container {
+                padding: 5px;
+            }
+            .score-board {
+                font-size: 1.5em;
+            }
+            .player-control-group {
+                margin: 5px 0;
+                display: block;
+            }
+            #controls-row {
+                flex-direction: column;
+                gap: 5px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>⚽ 1v1 Football Frenzy 🥅</h1>
+    
+    <div class="score-board" id="score-board">
+        BLUE: 0 - RED: 0
+    </div>
+    
+    <div id="controls-row">
+        <div id="mode-selector">
+            <button id="mode1P" class="mode-button">1 Player (vs AI)</button>
+            <button id="mode2P" class="mode-button active">2 Player</button>
+        </div>
+        <button id="resetBallButton" class="mode-button">Reset Ball</button>
+    </div>
+
+    <div id="game-container">
+        <canvas id="soccerCanvas"></canvas>
+    </div>
+
+    <div id="controls-info">
+        <div class="player-control-group">
+            <strong>Player Blue (Left)</strong>
+            <span>Move: W, A, S, D</span>
+        </div>
+        <div class="player-control-group" id="player2-controls">
+            <strong>Player Red (Right)</strong>
+            <span>Move: Arrow Keys (↑, ↓, ←, →)</span>
+        </div>
+    </div>
+
+    <script>
+        // Game Configuration
+        const CANVAS_WIDTH = 800;
+        const CANVAS_HEIGHT = 450;
+        const PLAYER_RADIUS = 20;
+        const BALL_RADIUS = 10;
+        const GOAL_WIDTH = 100;
+        const GOAL_DEPTH = 15;
+        const GOAL_POST_THICKNESS = 5;
+        const PLAYER_SPEED = 8;
+        const FRICTION = 0.98;
+        const BOUNCE_FACTOR = 1.05;
+        const CORNER_RADIUS_DRAW = 45;
+
+        const canvas = document.getElementById('soccerCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = CANVAS_WIDTH;
+        canvas.height = CANVAS_HEIGHT;
+
+        const scoreBoard = document.getElementById('score-board');
+        const player2ControlsDiv = document.getElementById('player2-controls');
+        const resetBallButton = document.getElementById('resetBallButton');
+        
+        let scores = { blue: 0, red: 0 };
+        let keys = {};
+        let lastTimestamp = 0;
+        let gameMode = '2P';
+
+        // Player Objects
+        let player1 = {
+            x: CANVAS_WIDTH * 0.2,
+            y: CANVAS_HEIGHT / 2,
+            radius: PLAYER_RADIUS,
+            color: '#3498db',
+            vx: 0,
+            vy: 0,
+            scoreId: 'blue',
+            keyBindings: {
+                up: 'w', down: 's', left: 'a', right: 'd'
+            }
+        };
+
+        let player2 = {
+            x: CANVAS_WIDTH * 0.8,
+            y: CANVAS_HEIGHT / 2,
+            radius: PLAYER_RADIUS,
+            color: '#e74c3c',
+            vx: 0,
+            vy: 0,
+            scoreId: 'red',
+            keyBindings: {
+                up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight'
+            }
+        };
+
+        // Ball Object
+        let ball = {
+            x: CANVAS_WIDTH / 2,
+            y: CANVAS_HEIGHT / 2,
+            radius: BALL_RADIUS,
+            color: '#f1c40f',
+            vx: 0,
+            vy: 0,
+            kickPower: 0.15,
+            maxSpeed: 25
+        };
+
+        // --- Utility Functions ---
+
+        /**
+         * Calculates the distance between two points (squared, for efficiency).
+         */
+        function distanceSq(x1, y1, x2, y2) {
+            const dx = x1 - x2;
+            const dy = y1 - y2;
+            return dx * dx + dy * dy;
+        }
+
+        /**
+         * Resets the game objects to their starting positions.
+         * @param {string} scoringPlayer - The ID of the player who scored ('blue' or 'red').
+         */
+        function resetGame(scoringPlayer) {
+            // Update scores
+            if (scoringPlayer) {
+                scores[scoringPlayer]++;
+                updateScoreDisplay();
+                
+                showMessage(`GOAL! ${scoringPlayer.toUpperCase()} scores!`, 2000);
+            }
+
+            // Reset player positions
+            player1.x = CANVAS_WIDTH * 0.2;
+            player1.y = CANVAS_HEIGHT / 2;
+            player1.vx = 0;
+            player1.vy = 0;
+
+            player2.x = CANVAS_WIDTH * 0.8;
+            player2.y = CANVAS_HEIGHT / 2;
+            player2.vx = 0;
+            player2.vy = 0;
+
+            // Reset ball position
+            resetBallPosition();
+        }
+
+        /**
+         * Resets the ball to the center of the field with no velocity.
+         */
+        function resetBallPosition() {
+            ball.x = CANVAS_WIDTH / 2;
+            ball.y = CANVAS_HEIGHT / 2;
+            ball.vx = 0;
+            ball.vy = 0;
+            showMessage("Ball Reset!", 1000);
+        }
+
+        /**
+         * Updates the score board display.
+         */
+        function updateScoreDisplay() {
+            scoreBoard.textContent = `BLUE: ${scores.blue} - RED: ${scores.red}`;
+        }
+
+        /**
+         * Displays a temporary message on the screen.
+         */
+        function showMessage(text, duration) {
+            const originalText = scoreBoard.textContent;
+            scoreBoard.textContent = text;
+            setTimeout(() => {
+                if (scoreBoard.textContent === text) {
+                    updateScoreDisplay();
+                }
+            }, duration);
+        }
+
+        /**
+         * Sets the game mode and updates the UI.
+         */
+        function setGameMode(mode) {
+            gameMode = mode;
+            const mode1PButton = document.getElementById('mode1P');
+            const mode2PButton = document.getElementById('mode2P');
+
+            if (mode === '1P') {
+                mode1PButton.classList.add('active');
+                mode1PButton.classList.remove('inactive');
+                mode2PButton.classList.remove('active');
+                mode2PButton.classList.add('inactive');
+                player2ControlsDiv.innerHTML = '<strong>Player Red (AI)</strong><span>Controlled by the computer.</span>';
+            } else { // 2P
+                mode1PButton.classList.remove('active');
+                mode1PButton.classList.add('inactive');
+                mode2PButton.classList.add('active');
+                mode2PButton.classList.remove('inactive');
+                player2ControlsDiv.innerHTML = '<strong>Player Red (Right)</strong><span>Move: Arrow Keys (↑, ↓, ←, →)</span>';
+            }
+            resetGame(null);
+        }
+
+
+        // --- Drawing Functions ---
+        
+        /**
+         * Draws the detailed goal structure with posts and net.
+         * @param {number} x - The x-coordinate of the main goal line (0 or CANVAS_WIDTH).
+         * @param {string} color - The primary color of the goal posts.
+         */
+        function drawDetailedGoal(x, color) {
+            const HD = CANVAS_HEIGHT / 2;
+            const GW = GOAL_WIDTH;
+            const P = GOAL_POST_THICKNESS;
+            const GWD = GOAL_DEPTH;
+            const isLeft = x < CANVAS_WIDTH / 2;
+            const side = isLeft ? 1 : -1; 
+            const netX = x + side * GWD;
+            
+            // 1. Draw the Net Mesh
+            ctx.beginPath();
+            ctx.strokeStyle = '#aeb6bf'; // Light grey for net
+            ctx.lineWidth = 0.5;
+            
+            // Horizontal net lines
+            for(let y = HD - GW / 2; y <= HD + GW / 2; y += 10) {
+                ctx.moveTo(x, y);
+                ctx.lineTo(netX, y);
+            }
+            // Vertical net lines (back wall)
+            ctx.moveTo(netX, HD - GW / 2);
+            ctx.lineTo(netX, HD + GW / 2);
+            // Vertical net lines (depth)
+            for(let i = 0; i <= GWD; i += 10) {
+                ctx.moveTo(x + side * i, HD - GW / 2);
+                ctx.lineTo(x + side * i, HD + GW / 2);
+            }
+            ctx.stroke();
+
+            // 2. Draw Crossbar and Posts (Thicker white lines for visibility)
+            ctx.lineWidth = P;
+            ctx.strokeStyle = '#ecf0f1'; 
+            
+            // Top Crossbar
+            ctx.beginPath();
+            ctx.moveTo(x, HD - GW / 2);
+            ctx.lineTo(netX, HD - GW / 2);
+            ctx.stroke();
+            
+            // Bottom Post/Line (Horizontal)
+            ctx.beginPath();
+            ctx.moveTo(x, HD + GW / 2);
+            ctx.lineTo(netX, HD + GW / 2);
+            ctx.stroke();
+            
+            // Posts on the side lines (outside the goal mouth)
+            ctx.beginPath();
+            ctx.lineWidth = 3;
+            ctx.moveTo(x, 0); 
+            ctx.lineTo(x, HD - GW / 2);
+            ctx.moveTo(x, HD + GW / 2);
+            ctx.lineTo(x, CANVAS_HEIGHT);
+            ctx.stroke();
+        }
+
+        /**
+         * Draws the soccer pitch lines, including the new rounded boundary.
+         */
+        function drawField() {
+            ctx.strokeStyle = '#ecf0f1';
+            ctx.lineWidth = 3;
+            
+            // --- 1. Draw the rounded field boundary line ---
+            const W = CANVAS_WIDTH;
+            const H = CANVAS_HEIGHT;
+            const R = CORNER_RADIUS_DRAW;
+
+            ctx.beginPath();
+            ctx.moveTo(R, 0); 
+            ctx.lineTo(W - R, 0); 
+            ctx.arcTo(W, 0, W, R, R); 
+            ctx.lineTo(W, H / 2 - GOAL_WIDTH / 2); 
+            
+            ctx.moveTo(W, H / 2 + GOAL_WIDTH / 2);
+            ctx.lineTo(W, H - R); 
+            ctx.arcTo(W, H, W - R, H, R); 
+            ctx.lineTo(R, H); 
+            ctx.arcTo(0, H, 0, H - R, R); 
+            ctx.lineTo(0, H / 2 + GOAL_WIDTH / 2); 
+            
+            ctx.moveTo(0, H / 2 - GOAL_WIDTH / 2);
+            ctx.lineTo(0, R); 
+            ctx.arcTo(0, 0, R, 0, R); 
+            ctx.stroke();
+
+            // --- 2. Center lines and circles ---
+            
+            ctx.beginPath();
+            ctx.moveTo(CANVAS_WIDTH / 2, 0);
+            ctx.lineTo(CANVAS_WIDTH / 2, CANVAS_HEIGHT);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2, 50, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2, 5, 0, Math.PI * 2);
+            ctx.fillStyle = '#ecf0f1';
+            ctx.fill();
+
+            // --- 3. Goals and Boxes ---
+
+            drawDetailedGoal(0, player1.color);
+            drawDetailedGoal(CANVAS_WIDTH, player2.color);
+
+            ctx.lineWidth = 2;
+            ctx.strokeRect(0, CANVAS_HEIGHT / 2 - GOAL_WIDTH * 0.75 / 2, 60, GOAL_WIDTH * 0.75);
+            ctx.strokeRect(CANVAS_WIDTH - 60, CANVAS_HEIGHT / 2 - GOAL_WIDTH * 0.75 / 2, 60, GOAL_WIDTH * 0.75);
+        }
+
+        /**
+         * Draws a player (circle).
+         */
+        function drawPlayer(player) {
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+            ctx.fillStyle = player.color;
+            ctx.fill();
+            ctx.strokeStyle = '#2c3e50';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Draw a special mark for AI player
+            if (player === player2 && gameMode === '1P') {
+                ctx.fillStyle = '#f1c40f';
+                ctx.beginPath();
+                ctx.arc(player.x, player.y - player.radius / 2, 3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        /**
+         * Draws the ball (circle).
+         */
+        function drawBall() {
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+            ctx.fillStyle = ball.color;
+            ctx.fill();
+            ctx.strokeStyle = '#2c3e50';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+        }
+
+        // --- Game Logic Functions ---
+
+        /**
+         * Handles user input and updates player velocity.
+         */
+        function handleManualMovement(player) {
+            let dx = 0;
+            let dy = 0;
+            const bindings = player.keyBindings;
+
+            if (keys[bindings.up]) dy -= PLAYER_SPEED;
+            if (keys[bindings.down]) dy += PLAYER_SPEED;
+            if (keys[bindings.left]) dx -= PLAYER_SPEED;
+            if (keys[bindings.right]) dx += PLAYER_SPEED;
+
+            player.vx = dx;
+            player.vy = dy;
+        }
+
+        /**
+         * Advanced AI logic for player2 (Red) - now includes attacking strategy.
+         */
+        function handleAI() {
+            const defensiveX = CANVAS_WIDTH * 0.75; 
+            
+            let desiredX, desiredY;
+
+            if (ball.x < CANVAS_WIDTH / 2) {
+                desiredX = ball.x;
+                desiredY = ball.y;
+                
+                if (ball.x < CANVAS_WIDTH * 0.3) {
+                    desiredX = Math.min(ball.x + PLAYER_RADIUS * 1.5, CANVAS_WIDTH / 2 - 10); 
+                    desiredY = ball.y;
+                }
+            }
+            else {
+                if (ball.x > CANVAS_WIDTH * 0.75) {
+                    desiredX = ball.x;
+                    desiredY = ball.y;
+                } else {
+                    desiredX = defensiveX; 
+                    desiredY = ball.y;
+                }
+            }
+            
+            const dx = desiredX - player2.x;
+            const dy = desiredY - player2.y;
+
+            const speed = Math.sqrt(dx * dx + dy * dy);
+            if (speed > PLAYER_SPEED) {
+                const ratio = PLAYER_SPEED / speed;
+                player2.vx = dx * ratio;
+                player2.vy = dy * ratio;
+            } else {
+                player2.vx = dx;
+                player2.vy = dy;
+            }
+
+            player2.vx += (Math.random() - 0.5) * 0.5;
+            player2.vy += (Math.random() - 0.5) * 0.5;
+        }
+
+
+        /**
+         * Updates the position of a game object and applies friction.
+         */
+        function updatePosition(entity) {
+            entity.vx *= FRICTION;
+            entity.vy *= FRICTION;
+
+            if (entity === ball) {
+                const speed = Math.sqrt(entity.vx * entity.vx + entity.vy * entity.vy);
+                if (speed > entity.maxSpeed) {
+                    const ratio = entity.maxSpeed / speed;
+                    entity.vx *= ratio;
+                    entity.vy *= ratio;
+                }
+            }
+
+            entity.x += entity.vx;
+            entity.y += entity.vy;
+        }
+
+        /**
+         * Handles straight wall collisions.
+         */
+        function handleWallCollision(entity) {
+            const isBall = entity === ball;
+            const isVerticalInGoalRange = entity.y > CANVAS_HEIGHT / 2 - GOAL_WIDTH / 2 && entity.y < CANVAS_HEIGHT / 2 + GOAL_WIDTH / 2;
+
+            // Horizontal bounds (Top/Bottom)
+            if (entity.y - entity.radius < 0) {
+                entity.y = entity.radius;
+                entity.vy = -entity.vy * BOUNCE_FACTOR;
+            } else if (entity.y + entity.radius > CANVAS_HEIGHT) {
+                entity.y = CANVAS_HEIGHT - entity.radius;
+                entity.vy = -entity.vy * BOUNCE_FACTOR;
+            }
+            
+            // Vertical bounds (Left/Right)
+            
+            // Left Wall/Post collision
+            if (entity.x - entity.radius < 0) {
+                if (!isVerticalInGoalRange || !isBall) {
+                    entity.x = entity.radius;
+                    entity.vx = -entity.vx * BOUNCE_FACTOR;
+                }
+            } 
+            // Right Wall/Post collision
+            else if (entity.x + entity.radius > CANVAS_WIDTH) {
+                if (!isVerticalInGoalRange || !isBall) {
+                    entity.x = CANVAS_WIDTH - entity.radius;
+                    entity.vx = -entity.vx * BOUNCE_FACTOR;
+                }
+            }
+        }
+
+        /**
+         * Handles corner collisions for the ball.
+         */
+        function handleCornerCollision(entity) {
+            if (entity !== ball) return;
+
+            const corners = [
+                {x: 0, y: 0},
+                {x: CANVAS_WIDTH, y: 0},
+                {x: 0, y: CANVAS_HEIGHT},
+                {x: CANVAS_WIDTH, y: CANVAS_HEIGHT}
+            ];
+
+            const CORNER_BOUNCE_FACTOR = 1.03; 
+            
+            for (const corner of corners) {
+                const dx = entity.x - corner.x;
+                const dy = entity.y - corner.y;
+                const distSq = dx * dx + dy * dy;
+                const minDistance = entity.radius;
+
+                if (distSq < minDistance * minDistance) {
+                    const dist = Math.sqrt(distSq);
+                    
+                    if (dist === 0) continue;
+
+                    const overlap = minDistance - dist;
+                    const normalX = dx / dist;
+                    const normalY = dy / dist;
+
+                    entity.x += normalX * overlap;
+                    entity.y += normalY * overlap;
+
+                    const dot = entity.vx * normalX + entity.vy * normalY;
+                    
+                    entity.vx -= 2 * dot * normalX;
+                    entity.vy -= 2 * dot * normalY;
+
+                    entity.vx *= CORNER_BOUNCE_FACTOR; 
+                    entity.vy *= CORNER_BOUNCE_FACTOR;
+                }
+            }
+        }
+
+        /**
+         * Checks for collision between a player and the ball, applying a 'kick'.
+         */
+        function handleBallCollision(player) {
+            const dx = ball.x - player.x;
+            const dy = ball.y - player.y;
+            const distSq = dx * dx + dy * dy;
+            const minDistance = player.radius + ball.radius;
+            const minDistanceSq = minDistance * minDistance;
+
+            if (distSq < minDistanceSq) {
+                const dist = Math.sqrt(distSq);
+                const overlap = minDistance - dist;
+
+                if (dist === 0) {
+                    ball.x += 1;
+                    ball.y += 1;
+                    return;
+                }
+
+                const normalX = dx / dist;
+                const normalY = dy / dist;
+
+                ball.x += normalX * overlap;
+                ball.y += normalY * overlap;
+
+                ball.vx = player.vx * ball.kickPower * 3 + normalX * 8;
+                ball.vy = player.vy * ball.kickPower * 3 + normalY * 8;
+
+                player.vx -= normalX * 2;
+                player.vy -= normalY * 2;
+            }
+        }
+
+        /**
+         * Checks if the ball has entered a goal or hit a crossbar.
+         */
+        function checkGoals() {
+            const isVerticalInGoalRange = ball.y > CANVAS_HEIGHT / 2 - GOAL_WIDTH / 2 && ball.y < CANVAS_HEIGHT / 2 + GOAL_WIDTH / 2;
+            const crossbarYTop = CANVAS_HEIGHT / 2 - GOAL_WIDTH / 2;
+            const crossbarYBottom = CANVAS_HEIGHT / 2 + GOAL_WIDTH / 2;
+            const P = GOAL_POST_THICKNESS;
+            const bounceThreshold = ball.radius + P / 2;
+            const goalLineXLeft = 0;
+            const goalLineXRight = CANVAS_WIDTH;
+
+            // 1. Crossbar Bounce Logic (Check collision with the top/bottom edges of the Goal Mouth)
+
+            // Check TOP Crossbars
+            if (ball.y - ball.radius < crossbarYTop + P / 2 && ball.y > crossbarYTop && isVerticalInGoalRange) {
+                // Check if near the Left Goal line
+                if (ball.x > -GOAL_DEPTH && ball.x < goalLineXLeft + P) {
+                    ball.y = crossbarYTop + bounceThreshold;
+                    ball.vy = -Math.abs(ball.vy) * BOUNCE_FACTOR;
+                    return; 
+                }
+                // Check if near the Right Goal line
+                if (ball.x < CANVAS_WIDTH + GOAL_DEPTH && ball.x > goalLineXRight - P) {
+                    ball.y = crossbarYTop + bounceThreshold;
+                    ball.vy = -Math.abs(ball.vy) * BOUNCE_FACTOR;
+                    return;
+                }
+            }
+
+            // Check BOTTOM Crossbars
+            if (ball.y + ball.radius > crossbarYBottom - P / 2 && ball.y < crossbarYBottom && isVerticalInGoalRange) {
+                // Check if near the Left Goal line
+                if (ball.x > -GOAL_DEPTH && ball.x < goalLineXLeft + P) {
+                    ball.y = crossbarYBottom - bounceThreshold;
+                    ball.vy = Math.abs(ball.vy) * BOUNCE_FACTOR;
+                    return;
+                }
+                // Check if near the Right Goal line
+                if (ball.x < CANVAS_WIDTH + GOAL_DEPTH && ball.x > goalLineXRight - P) {
+                    ball.y = crossbarYBottom - bounceThreshold;
+                    ball.vy = Math.abs(ball.vy) * BOUNCE_FACTOR;
+                    return;
+                }
+            }
+
+
+            // 2. Goal Scoring Check
+            if (isVerticalInGoalRange) {
+                // Check Left Goal (Score for RED) - Ball passes the front line (x < 0)
+                if (ball.x + ball.radius < 0) {
+                    resetGame('red');
+                }
+                // Check Right Goal (Score for BLUE) - Ball passes the front line (x > CANVAS_WIDTH)
+                else if (ball.x - ball.radius > CANVAS_WIDTH) {
+                    resetGame('blue');
+                }
+            }
+        }
+
+        // --- Game Loop ---
+
+        /**
+         * The main game loop function, called by requestAnimationFrame.
+         */
+        function gameLoop(timestamp) {
+            const deltaTime = (timestamp - lastTimestamp) / 1000;
+            lastTimestamp = timestamp;
+
+            // 1. Clear the canvas
+            ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+            // 2. Draw the field
+            drawField();
+
+            // 3. Handle Movement (Input/AI)
+            handleManualMovement(player1);
+
+            if (gameMode === '2P') {
+                handleManualMovement(player2);
+            } else {
+                handleAI();
+            }
+
+            // 4. Update Positions (applies friction and moves)
+            updatePosition(player1);
+            updatePosition(player2);
+            updatePosition(ball);
+
+            // 5. Handle Collisions
+            handleWallCollision(player1);
+            handleWallCollision(player2);
+            handleWallCollision(ball);
+            
+            handleCornerCollision(ball);
+
+            handleBallCollision(player1);
+            handleBallCollision(player2);
+
+            // 6. Check for Goals (includes crossbar bounce logic)
+            checkGoals();
+
+            // 7. Draw Game Objects
+            drawPlayer(player1);
+            drawPlayer(player2);
+            drawBall();
+
+            // 8. Request next frame
+            requestAnimationFrame(gameLoop);
+        }
+
+        // --- Event Listeners and Initialization ---
+
+        // Keyboard handlers
+        document.addEventListener('keydown', (e) => {
+            keys[e.key] = true;
+            if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd'].includes(e.key)) {
+                e.preventDefault();
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            keys[e.key] = false;
+        });
+        
+        // Mode Selector Handlers
+        document.getElementById('mode1P').addEventListener('click', () => setGameMode('1P'));
+        document.getElementById('mode2P').addEventListener('click', () => setGameMode('2P'));
+
+        // New Reset Ball Button Handler
+        resetBallButton.addEventListener('click', resetBallPosition);
+
+
+        // Start the game when the window loads
+        window.onload = function() {
+            setGameMode('2P');
+            gameLoop(0);
+        };
+
+    </script>
+</body>
+</html>
